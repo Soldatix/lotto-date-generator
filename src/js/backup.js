@@ -1,13 +1,14 @@
-import { getHistory, getLanguage, getTheme, validHistoryEntry, HISTORY_LIMIT, restoreData, resetStoredData } from './storage.js';
+import { readBackupSnapshot, validHistoryEntry, HISTORY_LIMIT, restoreData, resetStoredData, withStorageLock } from './storage.js';
 
 export function createResetHandler({ $, tr, onReset, announce, confirmReset = message => window.confirm(message) }) {
   return () => {
     if (!confirmReset(tr('resetConfirm'))) return;
-    const result = resetStoredData();
-    if (result === 'resetSucceeded') onReset();
-    // Use the repeatable live-status mechanism for consecutive identical errors.
-    $('backupStatus').dataset.infoI18n = result;
-    announce(tr(result), 'backupStatus');
+    const report = result => {
+      if (result === 'resetSucceeded') onReset();
+      $('backupStatus').dataset.infoI18n = result;
+      announce(tr(result), 'backupStatus');
+    };
+    return withStorageLock(() => report(resetStoredData()), reason => report(reason === 'unavailable' ? 'storageLockUnavailable' : 'resetFailed'));
   };
 }
 
@@ -17,8 +18,9 @@ const exactKeys = (value, keys) => record(value) && Object.keys(value).length ==
 const cleanEntry = entry => Object.fromEntries(fields.map(key => [key, entry[key]]));
 
 export function createBackup(now = new Date()) {
+  const snapshot = readBackupSnapshot();
   return { app: 'date-lotto-generator', version: 1, exportedAt: now.toISOString(),
-    data: { history: getHistory().map(cleanEntry), language: getLanguage(), theme: getTheme() } };
+    data: { ...snapshot, history: snapshot.history.map(cleanEntry) } };
 }
 
 export function parseBackup(text) {
@@ -32,7 +34,7 @@ export function parseBackup(text) {
   const { history, language, theme } = backup.data;
   if (!Array.isArray(history) || history.length > HISTORY_LIMIT ||
       !history.every(entry => exactKeys(entry, fields) && validHistoryEntry(entry)) ||
-      !['en', 'hr', 'de', 'it', 'es'].includes(language) ||
+      !['en', 'hr', 'de', 'it', 'es', 'fr'].includes(language) ||
       !['light', 'dark', 'system'].includes(theme)) throw new Error('backupInvalid');
   return { history: history.map(cleanEntry), language, theme };
 }
@@ -40,7 +42,8 @@ export function parseBackup(text) {
 export function createBackupHandlers({ $, tr, onRestore, confirmRestore = message => window.confirm(message) }) {
   let busy = false;
   const report = key => { $('backupStatus').dataset.infoI18n = key; $('backupStatus').textContent = tr(key); };
-  function exportBackup() {
+  function exportBackup() { return withStorageLock(downloadBackup, () => report('backupExportFailed'), {readOnly:true}); }
+  function downloadBackup() {
     let url;
     let link;
     try {
@@ -69,7 +72,7 @@ export function createBackupHandlers({ $, tr, onRestore, confirmRestore = messag
       try { data = parseBackup(await file.text()); }
       catch { report('backupInvalid'); return; }
       if (!confirmRestore(tr('backupConfirm'))) { report('backupCancelled'); return; }
-      const result = restoreData(data);
+      const result = await withStorageLock(() => restoreData(data), reason => reason === 'unavailable' ? 'storageLockUnavailable' : 'restoreFailed');
       if (result !== 'restored') { report(result); return; }
       onRestore(data);
       report('backupRestored');

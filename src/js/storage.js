@@ -2,6 +2,19 @@ import { validHistoryDate, validIsoTimestamp } from './generator.js';
 
 export const HISTORY_LIMIT = 30;
 
+// Serialize app-owned history/reset/restore mutations across same-origin tabs.
+// Without Web Locks, never perform a history mutation. Read-only export is
+// allowed with strict snapshot validation; no optimistic write fallback.
+export function withStorageLock(operation, onError, { readOnly = false } = {}) {
+  try {
+    const locks = typeof navigator !== 'undefined' && navigator.locks;
+    if (typeof locks?.request !== 'function') {
+      return readOnly ? operation() : onError('unavailable');
+    }
+    return locks.request('apps-games-date-lotto-storage', operation).catch(() => onError('lockFailed'));
+  } catch { return onError('lockFailed'); }
+}
+
 function readItem(key, fallback) {
   try {
     return localStorage.getItem(key) || fallback;
@@ -35,13 +48,29 @@ export function validHistoryEntry(r) {
     validNumbers(r.main, r.m, r.mm) && validNumbers(r.extra, r.e, r.em);
 }
 
-export function getHistory() {
+function readHistoryStrict() {
+  const raw = localStorage.getItem('lottoHistory');
   try {
-    const history = JSON.parse(readItem('lottoHistory', '[]'));
+    const history = JSON.parse(raw || '[]');
     return Array.isArray(history) ? history.filter(validHistoryEntry).slice(0, HISTORY_LIMIT) : [];
-  } catch {
-    return [];
-  }
+  } catch { return []; }
+}
+// Backup must not silently turn an unreadable or corrupt store into defaults.
+export function readBackupSnapshot() {
+  const raw = localStorage.getItem('lottoHistory');
+  const lang = localStorage.getItem('lottoLang');
+  const mode = localStorage.getItem('lottoTheme');
+  const history = raw === null ? [] : JSON.parse(raw);
+  if (!Array.isArray(history) || history.length > HISTORY_LIMIT || !history.every(validHistoryEntry)) throw new Error('backupExportFailed');
+  if (lang !== null && !['en','hr','de','it','es','fr'].includes(lang)) throw new Error('backupExportFailed');
+  if (mode !== null && !['light','dark','system'].includes(mode)) throw new Error('backupExportFailed');
+  // Reject a changed snapshot, rather than export a mixed read.
+  if (raw !== localStorage.getItem('lottoHistory') || lang !== localStorage.getItem('lottoLang') || mode !== localStorage.getItem('lottoTheme')) throw new Error('backupExportFailed');
+  return {history, language:lang ?? 'en', theme:mode ?? 'system'};
+}
+export function getHistory() {
+  try { return readHistoryStrict(); }
+  catch { return []; }
 }
 
 function setHistory(history) {
@@ -54,14 +83,25 @@ function setHistory(history) {
 
 export function addHistory(result) {
   if (!validHistoryEntry(result)) return false;
-  return setHistory([result, ...getHistory()].slice(0, HISTORY_LIMIT));
+  try {
+    // Do not overwrite existing history when reading storage itself fails.
+    const history = readHistoryStrict();
+    if (history.some(entry => JSON.stringify(entry) === JSON.stringify(result))) return true;
+    return setHistory([result, ...history].slice(0, HISTORY_LIMIT));
+  } catch { return false; }
 }
 
 export function deleteHistory(history, index) {
   // Keep the caller's history intact if persistence fails.
-  const next = history.slice();
-  next.splice(index, 1);
-  return setHistory(next);
+  try {
+    if (!Number.isInteger(index) || index < 0 || index >= history.length) return false;
+    const current = readHistoryStrict();
+    // Never write a stale snapshot, including after another tab resets or restores.
+    if (JSON.stringify(current) !== JSON.stringify(history)) return false;
+    const next = current.slice();
+    next.splice(index, 1);
+    return setHistory(next);
+  } catch { return false; }
 }
 
 export function getTheme() {
@@ -71,7 +111,7 @@ export function getTheme() {
 export function setTheme(theme) { return writeItem('lottoTheme', theme); }
 export function getLanguage() {
   const language = readItem('lottoLang', 'en');
-  return ['en', 'hr', 'de', 'it', 'es'].includes(language) ? language : 'en';
+  return ['en', 'hr', 'de', 'it', 'es', 'fr'].includes(language) ? language : 'en';
 }
 export function setLanguage(language) { return writeItem('lottoLang', language); }
 

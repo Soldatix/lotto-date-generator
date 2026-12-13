@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import { test } from 'node:test';
 
@@ -85,11 +85,11 @@ test('normal Save/Delete and theme/language round trips', () => {
   assert.deepEqual([...data.keys()], ['lottoHistory', 'lottoTheme', 'lottoLang']);
 });
 
-test('language storage accepts only the five supported values', () => {
+test('language storage accepts only the six supported values', () => {
   for (const language of ['en', 'hr', 'de', 'it', 'es', 'fr', '', 'HR', ' hr', 'hr ', 'constructor']) {
     reset();
     data.set('lottoLang', language);
-    assert.equal(storage.getLanguage(), ['en', 'hr', 'de', 'it', 'es'].includes(language) ? language : 'en');
+    assert.equal(storage.getLanguage(), ['en', 'hr', 'de', 'it', 'es', 'fr'].includes(language) ? language : 'en');
     assert.equal(data.get('lottoLang'), language, 'reading must not write');
   }
 });
@@ -101,7 +101,7 @@ test('actual language initialization and change handler restore and persist the 
   const context = vm.createContext({ ...storage, lastResult: null, announce: { clear() {} },
     $: id => { if (!elements.has(id)) elements.set(id, { value: '' }); return elements.get(id); },
     document: { documentElement: {}, querySelectorAll: () => [] },
-    applyTheme() {}, renderPresets() {}, renderHistory() {}, applyInfoLanguage() {}, applySettingsLanguage() {}, webInstall: { applyLanguage() {} },
+    applyTheme() {}, renderPresets() {}, renderHistory() {}, applyInfoLanguage() {}, refreshVersionInfo() {}, applySettingsLanguage() {}, webInstall: { applyLanguage() {} },
     selectPreset() {}, generate() {}, reset() {}, selectTheme() {}, toggleFullscreen() {} });
   vm.runInContext(lines.find(line => line.startsWith('function applyLanguage(')), context);
   vm.runInContext(lines.find(line => line.startsWith("$('generateBtn').onclick=")), context);
@@ -113,7 +113,7 @@ test('actual language initialization and change handler restore and persist the 
     localStorage.getItem = key => { operations.push(`read:${key}`); return data.get(key) ?? null; };
     localStorage.setItem = (key, value) => { operations.push(`write:${key}`); data.set(key, value); };
     vm.runInContext(init, context);
-    const expected = saved === undefined || saved === 'fr' ? 'en' : saved;
+    const expected = saved === undefined ? 'en' : saved;
     assert.equal(elements.get('language').value, expected);
     assert.equal(context.document.documentElement.lang, expected);
     assert.equal(data.get('lottoLang'), expected);
@@ -125,7 +125,7 @@ test('actual language initialization and change handler restore and persist the 
   assert.equal(elements.get('language').value, 'en');
   assert.equal(context.document.documentElement.lang, 'en');
   reset();
-  for (const language of ['hr', 'de', 'it', 'es', 'en']) {
+  for (const language of ['hr', 'de', 'it', 'es', 'en', 'fr']) {
     elements.get('language').value = language;
     elements.get('language').onchange();
     assert.equal(data.get('lottoLang'), language);
@@ -155,7 +155,7 @@ test('write failures report false and preserve persisted and caller history', ()
     reset(JSON.stringify([valid]));
     const history = storage.getHistory();
     localStorage.setItem = () => { throw new DOMException('Blocked', name); };
-    assert.equal(storage.addHistory(valid), false);
+    assert.equal(storage.addHistory({...valid,salt:'unsaved'}), false);
     assert.equal(storage.deleteHistory(history, 0), false);
     assert.equal(storage.setTheme('light'), false);
     assert.equal(storage.setLanguage('hr'), false);
@@ -164,14 +164,15 @@ test('write failures report false and preserve persisted and caller history', ()
   }
 });
 
-test('History delete failure message is complete and natural in all five languages', () => {
+test('History delete failure message is complete and natural in all six languages', () => {
   assert.deepEqual(Object.fromEntries(Object.entries(T).map(([language, translations]) =>
     [language, translations.deleteFailed])), {
     en: 'Could not delete the saved combination.',
     hr: 'Spremljena kombinacija nije mogla biti obrisana.',
     it: 'Impossibile eliminare la combinazione salvata.',
     de: 'Die gespeicherte Kombination konnte nicht gelöscht werden.',
-    es: 'No se pudo eliminar la combinación guardada.'
+    es: 'No se pudo eliminar la combinación guardada.',
+    fr: 'Impossible de supprimer la combinaison enregistrée.'
   });
 });
 
@@ -181,7 +182,7 @@ test('actual Save/History handlers: corrupt history renders safely; failed save 
   const element = () => ({ textContent: '', innerHTML: '', rows: [],
     appendChild(row) { this.rows.push(row); }, querySelectorAll() { return []; } });
   const announcements = [];
-  const context = vm.createContext({ announce: message => announcements.push(message), ...storage, displayDate: generator.displayDate,
+  const context = vm.createContext({ announce: message => announcements.push(message), ...storage, withStorageLock:(fn)=>fn(), displayDate: generator.displayDate,
     lastResult: valid, tr: key => key,
     $: id => { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); },
     document: { createElement: element } });
@@ -199,6 +200,7 @@ test('actual Save/History handlers: corrupt history renders safely; failed save 
   assert.deepEqual(announcements, ['saved']);
   assert.equal(elements.get('historyWrap').hidden, false);
   assert.match(elements.get('historyList').rows[0].innerHTML, /1, 2, 3, 4, 5, 6/);
+  context.lastResult = {...valid, salt:'new unsaved result'};
   localStorage.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); };
   vm.runInContext('saveResult()', context);
   assert.equal(elements.get('saveBtn').textContent, 'save');
@@ -206,8 +208,9 @@ test('actual Save/History handlers: corrupt history renders safely; failed save 
   assert.deepEqual(storage.getHistory(), [valid]);
 });
 
-test('Lotto regression against branch HEAD: presets, custom boundaries, dates and salts', async () => {
-  const baselineSource = execFileSync('git', ['show', 'HEAD:src/js/generator.js'], { encoding: 'utf8' });
+test('Lotto regression against pinned public baseline: presets, custom boundaries, dates and salts', async () => {
+  const baselineSource = readFileSync('tests/fixtures/lotto-generator-7ec720a.js', 'utf8');
+  assert.equal(createHash('sha256').update(baselineSource).digest('hex'), 'a8a2c5fdaf65312cfa2530b8bb5fb7ef33221bc80232b794272e463e8b825ffc');
   const baseline = await load(baselineSource);
   for (const name of ['hash32', 'mulberry32', 'uniqueNums']) {
     assert.equal(generator[name].toString(), baseline[name].toString(), `${name} implementation changed`);
@@ -232,4 +235,50 @@ test('Lotto regression against branch HEAD: presets, custom boundaries, dates an
   for (const date of ['29/02/2023', '00/01/2026', '31/04/2026', '01/01/0999']) {
     assert.equal(generator.parseDMY(date), null);
   }
+});
+
+test('stale history deletion never overwrites a newer save or resurrects reset data', () => {
+  reset(JSON.stringify([valid]));
+  const stale = storage.getHistory();
+  const newer = {...valid, salt:'new'};
+  assert.equal(storage.addHistory(newer),true);
+  assert.equal(storage.deleteHistory(stale,0),false);
+  assert.deepEqual(storage.getHistory(),[newer,valid]);
+  assert.equal(storage.deleteHistory(storage.getHistory(),1),true);
+  assert.deepEqual(storage.getHistory(),[newer]);
+  data.delete('lottoHistory');
+  assert.equal(storage.deleteHistory(stale,0),false);
+  assert.equal(data.has('lottoHistory'),false);
+  data.set('lottoHistory',JSON.stringify([newer]));
+  assert.equal(storage.deleteHistory(stale,0),false);
+  assert.deepEqual(storage.getHistory(),[newer]);
+});
+test('saved result is idempotent; read errors cannot overwrite existing history', () => {
+  reset(JSON.stringify([valid]));
+  assert.equal(storage.addHistory(valid),true);
+  assert.deepEqual(storage.getHistory(),[valid]);
+  const raw=data.get('lottoHistory');
+  localStorage.getItem=()=>{throw Error('read blocked')};
+  assert.equal(storage.addHistory({...valid,salt:'new'}),false);
+  assert.equal(storage.deleteHistory([valid],0),false);
+  assert.equal(data.get('lottoHistory'),raw);
+});
+test('out of range deletion does not rewrite storage', () => {
+  reset(JSON.stringify([valid]));
+  for(const i of [-1,1,NaN,0.5]) assert.equal(storage.deleteHistory([valid],i),false);
+  assert.deepEqual(storage.getHistory(),[valid]);
+});
+
+test('Lock helper rejects missing/throwing/rejecting lock implementations without running mutations',async()=>{
+ const descriptor=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+ try{
+  for(const locks of [undefined,{}, {request(){throw Error('lock')}}, {request(){return Promise.reject(Error('lock'))}}]){
+   Object.defineProperty(globalThis,'navigator',{configurable:true,value:{locks}});
+   let calls=0;
+   const reason=await storage.withStorageLock(()=>{calls++;return true},r=>r);
+   assert.equal(reason,typeof locks?.request==='function'?'lockFailed':'unavailable');assert.equal(calls,0);
+  }
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{}});
+  assert.equal(storage.withStorageLock(()=>42,()=>0,{readOnly:true}),42);
+ }finally{if(descriptor)Object.defineProperty(globalThis,'navigator',descriptor);else delete globalThis.navigator}
 });

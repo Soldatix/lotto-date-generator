@@ -83,7 +83,7 @@ export function initializeWebInstall({ $, getText }) {
     deferredPrompt = null;
     clearTimeout(timer);
     render();
-    $('language').focus();
+    (typeof document !== 'undefined' && document.querySelector('.ag-language-button') || $('language')).focus();
   };
   // Availability can arrive late, even on browsers exposing the event API.
   // Keep listening after the fallback message is displayed.

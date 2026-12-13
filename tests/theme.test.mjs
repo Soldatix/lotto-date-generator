@@ -80,7 +80,7 @@ test('failed persistence still applies the current user choice and follows OS in
   assert.equal(f.appearance(), 'light');
 });
 
-test('native theme select translates its visible options, accessible name and title in all five languages', () => {
+test('native theme select translates its visible options, accessible name and title in all six languages', () => {
   const f = fixture();
   vm.runInContext(read('src/data/translations.js').replaceAll('export ', ''), f.context);
   const markup = html.match(/<select id="themeSelect"[^>]*>(.*?)<\/select>/s)[0];
@@ -94,10 +94,10 @@ test('native theme select translates its visible options, accessible name and ti
   select.setAttribute = (key, value) => { select[key] = value; };
   f.context.document.querySelectorAll = selector => selector === '[data-i18n]' ? options : selector === '[data-i18n-name]' ? [select] : [];
   Object.assign(f.context, { announce: { clear() {} }, lastResult: null,
-    renderPresets() {}, renderHistory() {}, applyInfoLanguage() {}, applySettingsLanguage() {}, webInstall: { applyLanguage() {} } });
+    renderPresets() {}, renderHistory() {}, applyInfoLanguage() {}, refreshVersionInfo() {}, applySettingsLanguage() {}, webInstall: { applyLanguage() {} } });
   for (const name of ['tr', 'applyLanguage']) vm.runInContext(main.split('\n').find(line => line.startsWith(`function ${name}(`)), f.context);
   const expected = { en: ['Theme', 'Light', 'Dark', 'System'], hr: ['Tema', 'Svijetla', 'Tamna', 'Sustav'],
-    de: ['Design', 'Hell', 'Dunkel', 'System'], it: ['Tema', 'Chiaro', 'Scuro', 'Sistema'], es: ['Tema', 'Claro', 'Oscuro', 'Sistema'] };
+    de: ['Design', 'Hell', 'Dunkel', 'System'], it: ['Tema', 'Chiaro', 'Scuro', 'Sistema'], es: ['Tema', 'Claro', 'Oscuro', 'Sistema'], fr: ['Thème', 'Clair', 'Sombre', 'Système'] };
   for (const [language, texts] of Object.entries(expected)) {
     f.$('language').value = language;
     f.context.applyLanguage();

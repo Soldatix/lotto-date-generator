@@ -15,8 +15,8 @@ function fixture(values = initial()) {
   };
   const announce = (...args) => { messages.push(args); $(args[1]).textContent = args[0]; };
   announce.clear = () => {};
-  const context = vm.createContext({ $, announce, confirmed: true, lastResult: structuredClone(entry), currentPreset: 'custom',
-    copyResult() {}, saveResult() {}, renderPresets() {}, applySettingsLanguage() {}, webInstall: { applyLanguage() {} },
+  const context = vm.createContext({ $, navigator: {locks:{request:(_name,fn)=>Promise.resolve(fn())}}, announce, confirmed: true, lastResult: structuredClone(entry), currentPreset: 'custom',
+    copyResult() {}, saveResult() {}, renderPresets() {}, refreshVersionInfo() {}, applySettingsLanguage() {}, webInstall: { applyLanguage() {} },
     document: { documentElement: { dataset: {} }, getElementById: $, querySelectorAll: () => [], createElement: () => ({}) },
     window: { confirm(message) { confirmations.push(message); return context.confirmed; }, matchMedia: () => ({ matches: true, addEventListener() {} }) },
     localStorage: { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem(key) { removals.push(key); data.delete(key); } }
@@ -104,9 +104,9 @@ test('Rollback preserves exact malformed, empty and absent values', () => {
     f.run(); assert.deepEqual(f.data, before); assert.equal(f.status(), 'resetFailed');
   }
 });
-test('All five languages provide all reset messages and confirmation uses current language', () => {
+test('All six languages provide all reset messages and confirmation uses current language', () => {
   const f = fixture(), translations = vm.runInContext('RESET_T', f.context);
-  for (const lang of ['en', 'hr', 'de', 'it', 'es']) {
+  for (const lang of ['en', 'hr', 'de', 'it', 'es', 'fr']) {
     assert.deepEqual(Object.keys(translations[lang]), Object.keys(translations.en));
     for (const value of Object.values(translations[lang])) assert.ok(value.trim());
     assert.equal(translations[lang].resetConfirm.split('•').length, 4);
@@ -120,4 +120,9 @@ test('Keyboard-accessible named native button and native confirmation; existing 
   assert.match(read('src/js/backup.js'), /confirmReset = message => window.confirm\(message\)/);
   assert.match(html, /id="infoLiveStatus"[^>]*role="status"[^>]*aria-live="polite"/);
   assert.doesNotMatch(read('src/js/storage.js'), /localStorage\.clear\(/);
+});
+
+test('No Web Locks: reset cannot mutate data or report success',()=>{
+ const f=fixture();f.context.navigator={};const before=[...f.data];f.run();
+ assert.equal(f.status(),'storageLockUnavailable');assert.deepEqual([...f.data],before);assert.deepEqual(f.removals,[]);
 });

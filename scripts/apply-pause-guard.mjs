@@ -1,0 +1,12 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+const worker=new URL('../dist/sw.js',import.meta.url);
+const loader=readFileSync(new URL('../dist/lotto-adsterra-loader.js',import.meta.url));
+const guard=readFileSync(new URL('./lotto-pause-guard.js',import.meta.url));
+const raw=readFileSync(worker);
+const md5=createHash('md5').update(loader).digest('hex');
+const sha=createHash('sha256').update(loader).digest('hex');
+if(sha!=='5e8dcafc77e209723cda06754b619c100d3383d6bd56272641e8d9c85fc21095')throw Error('Unexpected paused loader');
+if(raw.includes(guard)||!raw.includes(Buffer.from('url:"lotto-adsterra-loader.js",revision:"'+md5+'"')))throw Error('Unexpected worker or loader revision');
+writeFileSync(worker,Buffer.concat([guard,Buffer.from('\n'),raw]));
+console.log('Paused loader guard applied; verified revision '+md5);

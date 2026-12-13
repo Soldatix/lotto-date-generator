@@ -22,13 +22,13 @@ function fixture(initial = [['lottoHistory', '[]'], ['lottoLang', 'en'], ['lotto
   const document = { documentElement: { dataset: {} }, getElementById: $, querySelectorAll: () => [],
     body: { appendChild(link) { links.push(link); } },
     createElement: () => ({ click() { calls.push('download'); }, remove() { calls.push('remove'); } }) };
-  const context = vm.createContext({ $, document, Blob, URL: {
+  const context = vm.createContext({ $, navigator: {locks:{request:(_name,fn)=>Promise.resolve(fn())}}, document, Blob, URL: {
     createObjectURL(blob) { context.blob = blob; return 'blob:test'; }, revokeObjectURL(url) { calls.push(url); }
   }, setTimeout(fn) { fn(); }, window: { confirm(message) { calls.push(message); return context.confirmed; },
     matchMedia: () => ({ matches: true, addEventListener() {} }) },
     localStorage: { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key) },
     confirmed: true, announce: { clear() {} }, lastResult: null,
-    renderPresets() {}, applyInfoLanguage() {}, applySettingsLanguage() {}, webInstall: { applyLanguage() {} } });
+    renderPresets() {}, applyInfoLanguage() {}, refreshVersionInfo() {}, applySettingsLanguage() {}, webInstall: { applyLanguage() {} } });
   for (const path of ['src/js/generator.js', 'src/js/storage.js', 'src/js/theme.js', 'src/data/translations.js', 'src/js/backup.js']) {
     vm.runInContext(read(path).replace(/^import .*\r?\n/gm, '').replaceAll('export ', ''), context);
   }
@@ -102,7 +102,7 @@ const invalid = {
   'mixed valid and invalid history': b => { b.data.history.push({}); },
   'history is not array': b => { b.data.history = {}; },
   'over history limit': b => { b.data.history = Array(31).fill(entry); },
-  'invalid language': b => { b.data.language = 'fr'; },
+  'invalid language': b => { b.data.language = 'xx'; },
   'invalid theme': b => { b.data.theme = 'auto'; },
   'extra state': b => { b.data.personalKey = 'not allowed'; },
   'extra envelope field': b => { b.unknown = true; },
@@ -184,7 +184,7 @@ test('snapshot read failure writes nothing; persistent rollback failure is repor
 });
 
 test('empty restore clears history and all supported language/theme values restore', async () => {
-  for (const language of ['en', 'hr', 'de', 'it', 'es']) for (const theme of ['light', 'dark', 'system']) {
+  for (const language of ['en', 'hr', 'de', 'it', 'es', 'fr']) for (const theme of ['light', 'dark', 'system']) {
     const f = fixture(), b = backup();
     b.data = { history: [], language, theme };
     await f.importFile(JSON.stringify(b));
@@ -195,14 +195,13 @@ test('empty restore clears history and all supported language/theme values resto
   }
 });
 
-test('all five languages have every UI, confirmation and status message', () => {
+test('all six languages have every UI, confirmation and status message', () => {
   const f = fixture();
-  const translations = vm.runInContext('BACKUP_T', f.context);
-  const keys = Object.keys(translations.en);
+  const translations = vm.runInContext('INFO_T', f.context);
+  const keys = Object.keys(vm.runInContext('BACKUP_T.en', f.context));
   assert.equal(keys.length, 12);
-  for (const lang of ['en', 'hr', 'de', 'it', 'es']) {
-    assert.deepEqual(Object.keys(translations[lang]), keys);
-    for (const key of keys) assert.ok(translations[lang][key].trim());
+  for (const lang of ['en', 'hr', 'de', 'it', 'es', 'fr']) {
+    for (const key of keys) assert.ok(translations[lang][key]?.trim(),lang+':'+key);
   }
   assert.doesNotMatch(read('src/js/backup.js'), /innerHTML/);
 });
@@ -218,4 +217,30 @@ test('native keyboard controls keep visible names and activate named hidden JSON
   const f = fixture();
   f.$('importBackup').onclick();
   assert.deepEqual(f.calls, ['backupFile']);
+});
+
+for(const key of ['lottoHistory','lottoLang','lottoTheme']) test('Export read error on '+key+' is fail closed', () => {
+  const f=fixture([['lottoHistory',JSON.stringify([entry])],['lottoLang','fr'],['lottoTheme','dark']]);
+  const before=[...f.data], read=f.context.localStorage.getItem;
+  f.context.localStorage.getItem=k=>{if(k===key)throw Error('read failed');return read(k)};
+  f.$('exportBackup').onclick();
+  assert.equal(f.status(),'backupExportFailed');
+  assert.equal(f.context.blob,undefined);
+  assert.deepEqual(f.calls,[]);
+  assert.deepEqual([...f.data],before);
+});
+test('Export refuses malformed data and an inconsistent snapshot',()=>{
+  for(const [key,value] of [['lottoHistory','{'],['lottoHistory','[]x'],['lottoHistory','[{}]'],['lottoLang','xx'],['lottoTheme','xx']]){
+    const f=fixture();f.data.set(key,value);f.$('exportBackup').onclick();
+    assert.equal(f.status(),'backupExportFailed');assert.equal(f.context.blob,undefined);
+  }
+  const f=fixture();const read=f.context.localStorage.getItem;let reads=0;
+  f.context.localStorage.getItem=k=>k==='lottoHistory'&&++reads===2?'[{}]':read(k);
+  f.$('exportBackup').onclick();assert.equal(f.status(),'backupExportFailed');assert.equal(f.context.blob,undefined);
+});
+test('No Web Locks: valid export remains read-only; restore never writes',async()=>{
+ const f=fixture([['lottoHistory',JSON.stringify([entry])],['lottoLang','en'],['lottoTheme','light']]);
+ f.context.navigator={};const before=[...f.data];
+ f.$('exportBackup').onclick();assert.deepEqual(JSON.parse(await f.context.blob.text()).data.history,[entry]);
+ await f.importFile(JSON.stringify(backup()));assert.equal(f.status(),'storageLockUnavailable');assert.deepEqual([...f.data],before);
 });

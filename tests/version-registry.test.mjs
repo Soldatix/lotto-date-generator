@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { checkWebRegistry, parseWebManifest, compareWebVersions } from '../src/js/version-registry.mjs';
+const cfg={slug:'date-lotto-generator',currentVersion:'1.1.0',pageUrl:'https://lotto.appsandgames.org/'};
+const url='https://appsandgames.org/downloads/date-lotto-generator/versions.json';
+const valid=(version='1.1.0',published=true,pageUrl=cfg.pageUrl)=>({schemaVersion:1,productId:'apps-games-date-lotto-generator',platforms:{webPwa:{version,published,pageUrl}}});
+const json=(j,headers={})=>new Response(JSON.stringify(j),{status:200,headers:{'Content-Type':'application/json; charset=utf-8',...headers}});
+const request=async(fetchImpl,options={})=>checkWebRegistry({...cfg,fetchImpl,...options});
+for(const [v,expect] of [['1.0.9','older'],['1.1.0','current'],['1.10.0','newer']])await test('numeric '+v,async()=>assert.equal((await request(()=>json(valid(v)))).status,expect));
+await test('numeric comparison',()=>assert.equal(compareWebVersions('1.10.0','1.2.0'),1));
+await test('unpublished valid without page URL',async()=>assert.equal((await request(()=>json(valid('1.2.0',false,null)))).status,'unpublished'));
+for(const [name,mutate] of [['schema',j=>j.schemaVersion=2],['product',j=>j.productId='apps-games-other'],['channel',j=>delete j.platforms.webPwa],['version',j=>j.platforms.webPwa.version='1.1'],['published type',j=>j.platforms.webPwa.published='true'],['wrong URL',j=>j.platforms.webPwa.pageUrl='https://example.invalid/'],['query URL',j=>j.platforms.webPwa.pageUrl=cfg.pageUrl+'?x=1']])await test(name,async()=>{const j=valid();mutate(j);assert.equal((await request(()=>json(j))).status,'failed')});
+await test('offline no fetch',async()=>{let n=0;assert.equal((await request(()=>{n++;return json(valid())},{online:false})).status,'offline');assert.equal(n,0)});
+await test('GET privacy contract',async()=>{let n=0;const out=await request((u,o)=>{n++;assert.equal(u,url);assert.equal(o.method,'GET');assert.equal(o.credentials,'omit');assert.equal(o.redirect,'error');assert.equal(o.cache,'no-store');assert.equal(o.referrerPolicy,'no-referrer');assert.equal(o.body,undefined);return json(valid())});assert.equal(out.status,'current');assert.equal(n,1)});
+for(const [name,make] of [['404',()=>new Response('',{status:404})],['JSONP',()=>new Response(JSON.stringify(valid()),{headers:{'Content-Type':'application/jsonp'}})],['invalid JSON',()=>new Response('{',{headers:{'Content-Type':'application/json'}})],['too large content length',()=>json(valid(),{'Content-Length':'65537'})],['oversize stream',()=>new Response('x'.repeat(65537),{headers:{'Content-Type':'application/json'}})],['redirect',()=>new Response(null,{status:302,headers:{Location:cfg.pageUrl}})],['transport error',()=>Promise.reject(new Error('simulated'))]])await test(name,async()=>assert.equal((await request(make)).status,'failed'));
+await test('bounded timeout',async()=>{const r=await request((u,o)=>new Promise((resolve,reject)=>o.signal.addEventListener('abort',()=>reject(new Error('aborted')),{once:true})),{timeoutMs:25});assert.equal(r.status,'timeout')});

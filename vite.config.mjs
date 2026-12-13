@@ -10,8 +10,9 @@ export default defineConfig({
     injectRegister: false,
     registerType: 'prompt',
     workbox: {
-      globPatterns: ['**/*.{html,js,css,png,webmanifest}'],
+      globPatterns: ['**/*.{html,js,css,png,webmanifest,txt}'],
       navigateFallback: 'index.html',
+      navigateFallbackDenylist: [/\/third-party-notices\.txt$/],
       cleanupOutdatedCaches: true,
       skipWaiting: false,
       clientsClaim: false,

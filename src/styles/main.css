@@ -19,7 +19,7 @@ h1{font-size:clamp(1.45rem,3vw,2.25rem);margin:0}.subtitle{color:var(--muted);fo
 
 /* Dedicated portal install entry; hidden on ordinary visits. */
 .web-install-banner[hidden]{display:none}
-.web-install-banner{position:fixed;z-index:9000;top:16px;left:50%;transform:translateX(-50%);width:calc(100% - 24px);max-width:720px;max-height:calc(100dvh - 32px);overflow:auto;display:flex;align-items:flex-start;gap:16px;padding:22px;background:var(--panel);color:var(--text);border:2px solid var(--purple2);border-radius:24px;box-shadow:var(--shadow)}
+.web-install-banner{position:relative;width:100%;max-width:720px;margin:0 auto 22px;display:flex;align-items:flex-start;gap:16px;padding:22px;background:var(--panel);color:var(--text);border:2px solid var(--purple2);border-radius:24px;box-shadow:var(--shadow)}
 .web-install-icon{flex:0 0 50px}
 .web-install-banner-content{min-width:0;overflow-wrap:anywhere}
 #webInstallTitle{font-size:1.2rem}
@@ -73,7 +73,7 @@ html[data-theme="light"] .info-kicker{color:#087f5b}
 .settings-danger{border-color:color-mix(in srgb,var(--red) 34%,var(--line));background:color-mix(in srgb,var(--red) 5%,var(--panel))}
 .settings-danger h3{color:#d32f50}
 html[data-theme="dark"] .settings-danger h3{color:#ff7892}
-.settings-delete{border-color:color-mix(in srgb,var(--red) 30%,var(--line));color:#cf3453;background:color-mix(in srgb,var(--red) 7%,var(--panel));font-weight:800}
+.settings-delete{border-color:color-mix(in srgb,var(--red) 30%,var(--line));color:#bf2948;background:color-mix(in srgb,var(--red) 7%,var(--panel));font-weight:800}
 html[data-theme="dark"] .settings-delete{color:#ff8da0}
 .settings-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .settings-local{font-size:.78rem;color:var(--muted)}
@@ -123,4 +123,16 @@ html[data-theme="dark"] .settings-delete{color:#ff8da0}
 }
 @media (max-width: 319px) {
   #lotto-ad-area { display: none !important; }
+}
+
+/* On install entry, keep first-visit privacy and install controls in document flow. */
+body:has(#webInstallBanner:not([hidden])){display:flex;flex-direction:column}
+body:has(#webInstallBanner:not([hidden]))>.app{width:100%}
+body:has(#webInstallBanner:not([hidden]))>.ag-privacy-banner{position:relative;order:-1;inset:auto;transform:none;margin:12px auto 0;max-height:none}
+
+/* Keep an unresolved privacy notice in flow on small screens even after Continue. */
+@media(max-width:600px),(max-height:650px){
+ body:has(>.ag-privacy-banner){display:flex;flex-direction:column}
+ body:has(>.ag-privacy-banner)>.app{width:100%}
+ body>.ag-privacy-banner{position:relative;order:-1;inset:auto;transform:none;margin:12px auto 0;max-height:none}
 }

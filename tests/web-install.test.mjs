@@ -127,9 +127,9 @@ test('Continue removes only install, preserving analytics, duplicates, hash and 
   await app.elements.installWebAppButton.onclick();
   assert.equal(event.prompted, 0);
 });
-test('all five languages contain every label and state and update the active banner', () => {
+test('all six languages contain every label and state and update the active banner', () => {
   const app = setup(); offer(app);
-  for (const language of ['en', 'hr', 'de', 'it', 'es']) {
+  for (const language of ['en', 'hr', 'de', 'it', 'es', 'fr']) {
     const text = translations.WEB_INSTALL_T[language];
     for (const key of ['title', 'description', 'install', 'continue', 'waiting', 'ready', 'unavailable', 'installing', 'dismissed', 'installed']) assert.ok(text[key]?.trim(), `${language}.${key}`);
     app.language(language);

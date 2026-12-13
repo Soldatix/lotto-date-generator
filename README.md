@@ -7,7 +7,7 @@ Standalone browser application for generating deterministic lottery combinations
 - Date-based deterministic number generation.
 - Presets: 6, 6+1, 7, 5+2, 5+1, 6+2, plus fully custom configuration.
 - Configurable main and extra-number ranges (supports 1–60, 1–15 and wider custom ranges).
-- Languages: English, Croatian, Italian, German, Spanish.
+- Languages: English, Croatian, Italian, German, Spanish, French.
 - Light/dark theme.
 - Fullscreen mode.
 - Copy generated combinations.
@@ -30,7 +30,7 @@ The generator is intended for entertainment. Lottery drawings are random, and da
 `vite-plugin-pwa` generates `dist/sw.js` and its Workbox runtime during the build.
 The precache includes the final hashed JS/CSS, HTML, existing web manifest and PNG
 icons. No generated asset filenames are maintained in source code. All application
-features are local; external payment and portal links still require the internet.
+features are local; privacy preferences, manual version checks and external portal links require the internet.
 
 Registration runs only in production on secure HTTP(S) contexts with service-worker
 support. Development and `file:` URLs do not register a worker. Relative build URLs
@@ -54,7 +54,7 @@ other stored values survive updates. The app's explicit Reset remains separate.
 ## Checks
 
 Run `npm run build`, `npm test`, and `git diff --check`. The Node tests include 120
-Lotto regression combinations against HEAD, registration guards and built precache /
+Lotto regression combinations against the pinned public baseline, registration guards and built precache /
 manifest / icon validation; build before running them.
 
 `npm run test:pwa` is an optional real Chromium integration check. It needs an
@@ -70,7 +70,7 @@ builds and the isolated browser context are removed afterwards.
 
 `npm run test:history` uses the same optional Playwright/Chrome setup (including
 `PLAYWRIGHT_MODULE` and `PWA_BROWSER`). It checks the Astra mobile History overflow
-regression at 320, 360, 390, 768 and 1280 px in all five languages, using one and
+regression at 320, 360, 390, 768 and 1280 px in all six languages, using one and
 multiple saved entries, long personal keys and maximum-length 20+10 results.
 It verifies document/card/content widths, readable untruncated text, mobile touch
 targets and working History Copy/Delete controls.
@@ -80,3 +80,7 @@ targets and working History Copy/Delete controls.
 If you use our source code to create your own version, we'd appreciate a mention in its About / Info section:
 
 **Based on Date Lotto Generator by Apps & Games — [appsandgames.org](https://appsandgames.org/)**
+
+## Advertising and privacy
+
+Advertising is temporarily paused in this private candidate. The reserved slot is hidden; no provider scripts are referenced. The build preserves the inert legacy loader and prepends its verified same-origin service worker guard for cached older app shells. Use a non-sensitive made-up word for the optional personal key; saved history and exported backups include it. Public reactivation requires separate approval and verification.

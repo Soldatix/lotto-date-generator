@@ -5,9 +5,11 @@ const LANGUAGES = [
   { value: 'de', code: 'DE', name: 'Deutsch' },
   { value: 'it', code: 'IT', name: 'Italiano' },
   { value: 'es', code: 'ES', name: 'Español' },
+  { value: 'fr', code: 'FR', name: 'Français' },
 ];
 
 const FLAGS = {
+  fr: '<svg viewBox="0 0 30 20" aria-hidden="true" focusable="false"><rect width="10" height="20" fill="#0055a4"/><rect x="10" width="10" height="20" fill="#fff"/><rect x="20" width="10" height="20" fill="#ef4135"/></svg>',
   en: '<svg viewBox="0 0 30 20" aria-hidden="true" focusable="false"><rect width="30" height="20" fill="#012169"/><path d="M0 0l30 20M30 0L0 20" stroke="#fff" stroke-width="4"/><path d="M0 0l30 20M30 0L0 20" stroke="#c8102e" stroke-width="1.6"/><path d="M15 0v20M0 10h30" stroke="#fff" stroke-width="6"/><path d="M15 0v20M0 10h30" stroke="#c8102e" stroke-width="3.4"/></svg>',
   hr: '<svg viewBox="0 0 30 20" aria-hidden="true" focusable="false"><rect width="30" height="6.667" fill="#ff0000"/><rect y="6.667" width="30" height="6.666" fill="#fff"/><rect y="13.333" width="30" height="6.667" fill="#171796"/><path d="M12 5.4h6v6.4c0 2.25-1.25 3.65-3 4.45-1.75-.8-3-2.2-3-4.45z" fill="#fff" stroke="#d1182b" stroke-width=".55"/><path d="M12.35 6h1.1v1.1h-1.1zm2.2 0h1.1v1.1h-1.1zm2.2 0h.9v1.1h-.9zm-3.3 1.1h1.1v1.1h-1.1zm2.2 0h1.1v1.1h-1.1zm-3.3 2.2h1.1v1.1h-1.1zm2.2 0h1.1v1.1h-1.1zm2.2 0h.9v1.1h-.9zm-3.3 1.1h1.1v1.1h-1.1zm2.2 0h1.1v1.1h-1.1z" fill="#d1182b"/></svg>',
   de: '<svg viewBox="0 0 30 20" aria-hidden="true" focusable="false"><rect width="30" height="6.667" fill="#000"/><rect y="6.667" width="30" height="6.666" fill="#dd0000"/><rect y="13.333" width="30" height="6.667" fill="#ffce00"/></svg>',
@@ -39,7 +41,7 @@ function installStyles() {
     '.ag-language-option{min-width:180px;min-height:40px;display:grid;grid-template-columns:24px 30px minmax(0,1fr);align-items:center;gap:8px;padding:7px 10px;border:0;border-radius:8px;background:transparent;color:var(--ag-lang-text,var(--text,#18233b));font:inherit;text-align:left;cursor:pointer}',
     '.ag-language-option:hover,.ag-language-option:focus-visible{outline:none;background:var(--ag-lang-hover,var(--surface-2,var(--input,#f7f9fd)))}',
     '.ag-language-option:focus-visible{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--ag-lang-accent,var(--primary,var(--cyan,var(--blue,#2667ff)))) 38%,transparent)}',
-    '.ag-language-option.selected{background:var(--ag-lang-selected,color-mix(in srgb,var(--ag-lang-accent,var(--primary,var(--cyan,var(--blue,#2667ff)))) 12%,var(--ag-lang-bg,var(--surface,var(--panel,#fff)))));color:var(--ag-lang-accent,var(--primary,var(--cyan,var(--blue,#2667ff))));font-weight:750}',
+    '.ag-language-option.selected{background:var(--ag-lang-selected,color-mix(in srgb,var(--ag-lang-accent,var(--primary,var(--cyan,var(--blue,#2667ff)))) 12%,var(--ag-lang-bg,var(--surface,var(--panel,#fff)))));color:var(--ag-lang-selected-text,var(--ag-lang-text,var(--text,#18233b)));font-weight:750}',
     '@media(max-width:590px){.ag-language-button{min-width:148px;min-height:38px;padding:6px 30px 6px 8px;gap:7px;font-size:.82rem}.ag-language-option{min-width:170px;grid-template-columns:22px 28px minmax(0,1fr)}.ag-language-flag{width:22px;height:15px;flex-basis:22px}}',
   ].join('');
   document.head.appendChild(style);
@@ -137,6 +139,9 @@ function enhanceSelect(select) {
   const items = () => Array.from(options.querySelectorAll('.ag-language-option'));
 
   function updateDisplay() {
+    const label = select.getAttribute('aria-label') || 'Language';
+    button.setAttribute('aria-label', label);
+    options.setAttribute('aria-label', label);
     const current = languages.find((item) => item.value === select.value) || languages[0];
     button.innerHTML = markup(current) + '<span class="ag-language-chevron" aria-hidden="true">▼</span>';
     items().forEach((item) => {
